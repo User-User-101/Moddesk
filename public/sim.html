@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ModDesk – Chat Moderation Simulator</title>
+<style>
+:root{--bg:#14181d;--panel:#1c222a;--line:#2d3641;--ink:#e8edf2;--dim:#8a97a6;--acc:#4fd1c5;--bad:#ff6b6b;--warn:#f6c453}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Trebuchet MS","Segoe UI",sans-serif;color-scheme:dark}
+h1,h2{font-family:Georgia,serif;margin:0;font-weight:700}
+button,input,select,textarea{font:inherit;color:inherit;background:#232b35;border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+button{cursor:pointer;background:var(--acc);color:#06201d;border:0;font-weight:700}
+button.ghost{background:#232b35;color:var(--ink);border:1px solid var(--line);font-weight:400}
+button.danger{background:var(--bad);color:#2b0606}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#setup{max-width:720px;margin:0 auto;padding:28px 18px 60px}
+#setup h1{font-size:32px;margin-bottom:4px}
+.sub{color:var(--dim);margin:0 0 22px}
+label{display:block;margin:14px 0 4px;font-weight:700}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+#setup input,#setup select,#setup textarea{width:100%}
+textarea{min-height:130px;resize:vertical}
+.hint{color:var(--dim);font-size:13px;margin-top:3px}
+#start{margin-top:22px;padding:11px 22px;font-size:16px}
+#app{display:none;height:100%;grid-template-columns:230px 1fr 270px;grid-template-rows:auto 1fr auto}
+#top{grid-column:1/4;display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+#top h2{font-size:20px;margin-right:auto}
+#status{color:var(--dim);font-size:13px}
+#status.err{color:var(--bad)}
+aside{background:var(--panel);overflow:auto;padding:12px}
+#users{border-right:1px solid var(--line)}
+#side2{border-left:1px solid var(--line)}
+aside h3{margin:0 0 8px;font-size:14px;color:var(--dim)}
+.u{display:flex;align-items:center;gap:8px;padding:4px 0}
+.av{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;color:#111}
+.u.banned{opacity:.45;text-decoration:line-through}
+.u.away{opacity:.5}
+#moodbox{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}
+#moodbox meter{width:90px}
+.badge{background:var(--warn);color:#2b2100;border-radius:4px;font-size:11px;padding:0 5px;font-weight:700;margin-left:4px}
+.badge.bot{background:var(--bad);color:#2b0606}
+#chat{overflow:auto;padding:14px 18px}
+.m{display:flex;gap:10px;margin-bottom:12px}
+.m .body{min-width:0}
+.m .who{font-weight:700}
+.m .t{color:var(--dim);font-size:12px;margin-left:6px;font-weight:400}
+.m .txt{word-wrap:break-word;overflow-wrap:anywhere}
+.m.del .txt{color:var(--dim);font-style:italic}
+.m canvas{width:144px;height:144px;image-rendering:pixelated;border:1px solid var(--line);border-radius:4px;margin-top:4px;display:block;background:#fff}
+.m.peek .txt{color:var(--dim);font-style:normal;text-decoration:line-through;text-decoration-color:var(--bad)}
+.m.peek canvas{opacity:.5}
+.rm{font-size:12px;color:var(--bad);margin-top:2px}
+.acts{display:none;gap:6px;margin-top:4px}
+.canmod .m:hover .acts,.canmod .m:focus-within .acts{display:flex}
+.acts button{padding:2px 8px;font-size:12px}
+#composer{grid-column:2;display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:var(--panel)}
+#composer input{flex:1}
+.log{font-size:13px;padding:6px 0;border-bottom:1px solid var(--line)}
+.log b{color:var(--warn)}
+#rulebox{white-space:pre-wrap;font-size:13px;color:var(--dim);margin-bottom:14px}
+@media(max-width:820px){#app{grid-template-columns:1fr;grid-template-rows:auto auto 1fr auto}#users,#side2{display:none}#composer{grid-column:1}#top{grid-column:1}}
+</style>
+</head>
+<body>
+
+<section id="setup">
+  <h1>ModDesk</h1>
+  <p class="sub">A chat-room moderation simulator. Everyone in the room looks human. Decide who you are, set the rules, and run the room.</p>
+
+  <label for="provider">AI engine</label>
+  <select id="provider" style="width:100%">
+    <option value="groq">Groq cloud (API key)</option>
+    <option value="local">Local model (downloads to your browser, no key)</option>
+  </select>
+
+  <div id="localBox" style="display:none">
+    <label for="localModel">Local model</label>
+    <select id="localModel">
+      <option value="SmolLM2-360M-Instruct-q4f16_1-MLC">SmolLM2 360M – smallest, ~0.4 GB (basic chat)</option>
+      <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen2.5 0.5B – ~0.9 GB</option>
+      <option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Llama 3.2 1B – ~1 GB</option>
+      <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC" selected>Qwen2.5 1.5B – ~1.7 GB (best balance)</option>
+      <option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">Llama 3.2 3B – ~2.3 GB (best quality, slower)</option>
+    </select>
+    <div class="hint">Runs on your GPU through WebGPU (recent Chrome or Edge on desktop). The first start downloads the model, then the browser keeps it cached. Smaller models make weaker pixel art and moderation calls.</div>
+    <progress id="prog" max="1" value="0" style="width:100%;display:none;margin-top:8px"></progress>
+    <div id="progtxt" class="hint"></div>
+    <button class="ghost" id="dl" type="button" style="margin-top:6px">Download model now</button>
+  </div>
+
+  <div id="cloudBox">
+  <label for="key">Groq API key</label>
+  <input id="key" type="password" placeholder="gsk_..." autocomplete="off">
+  <div class="hint">Stays in your browser (saved only if you tick the box). Requests go straight from your browser to Groq.</div>
+  <label style="font-weight:400"><input type="checkbox" id="remember" style="width:auto"> Remember key on this device</label>
+  </div>
+
+  <div class="row">
+    <div id="cloudModel">
+      <label for="model">Cloud model</label>
+      <select id="model">
+        <option>llama-3.1-8b-instant</option>
+        <option>llama-3.3-70b-versatile</option>
+        <option>openai/gpt-oss-20b</option>
+      </select>
+    </div>
+    <div>
+      <label for="role">Your role</label>
+      <select id="role">
+        <option value="chatter">Chatting user (bots moderate)</option>
+        <option value="solo">Only moderator (bots just chat)</option>
+        <option value="co">Moderator working with bot moderators</option>
+        <option value="watch">Watch only</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label for="nBots">Bot chatters</label>
+      <input id="nBots" type="number" min="2" max="20" value="8">
+    </div>
+    <div>
+      <label for="nMods">Bot moderators</label>
+      <input id="nMods" type="number" min="0" max="5" value="2">
+      <div class="hint">Ignored when you are the only moderator.</div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label for="mis">Troublemaking level (0–10)</label>
+      <input id="mis" type="range" min="0" max="10" value="4">
+    </div>
+    <div>
+      <label for="speed">Chat speed</label>
+      <select id="speed">
+        <option value="7000">Slow (cheap)</option>
+        <option value="4000" selected>Normal</option>
+        <option value="2200">Fast</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label for="skill">Moderator skill (1–10)</label>
+      <input id="skill" type="range" min="1" max="10" value="7">
+      <div class="hint" id="skillHint"></div>
+    </div>
+    <div>
+      <label for="mood0">Starting room happiness (0–10)</label>
+      <input id="mood0" type="range" min="0" max="10" value="6">
+      <div class="hint">How the bots feel when they arrive. It shifts as the room runs.</div>
+    </div>
+  </div>
+
+  <label for="traffic">Joining and leaving</label>
+  <select id="traffic" style="width:100%">
+    <option value="0">Off – nobody comes or goes</option>
+    <option value="16000">Low</option>
+    <option value="9000" selected>Normal</option>
+    <option value="5000">High</option>
+  </select>
+  <div class="hint">Unhappy bots leave, earlier chatters can rejoin, and brand new bots can walk in. Moderators always stay.</div>
+
+  <label for="topic">Room topic</label>
+  <input id="topic" value="General hangout – games, music, daily life">
+
+  <label for="strict">Moderator strictness</label>
+  <select id="strict" style="width:100%">
+    <option value="1">Lenient – only obvious, serious violations</option>
+    <option value="2" selected>Balanced – clear rule violations</option>
+    <option value="3">Strict – any violation, even minor</option>
+  </select>
+
+  <label style="font-weight:400"><input type="checkbox" id="peek" checked style="width:auto"> Let me see removed messages (only I can see them)</label>
+  <div class="hint">Removed messages stay hidden from everyone else in the room. You can switch this on or off during the chat.</div>
+
+  <label for="rules">Rules</label>
+  <textarea id="rules"></textarea>
+  <div class="hint">Edit freely, or click “Default rules” to restore them. Bots and moderators both follow whatever is written here.</div>
+  <button class="ghost" id="defRules" type="button" style="margin-top:6px">Default rules</button>
+
+  <div><button id="start" type="button">Open the room</button></div>
+</section>
+
+<div id="app">
+  <div id="top">
+    <h2>ModDesk</h2>
+    <span id="status">Starting…</span>
+    <span id="moodbox" title="Average mood of the bots in the room">Room mood <meter id="moodm" min="0" max="100" low="35" high="65" optimum="100" value="60"></meter> <span id="moodtxt"></span></span>
+    <button class="ghost" id="pause">Pause</button>
+    <button class="ghost" id="peekBtn">Hide removed</button>
+    <button class="ghost" id="reveal">Reveal bots</button>
+    <button class="ghost" id="quit">Exit</button>
+  </div>
+  <aside id="users"><h3>In the room</h3><div id="ulist"></div></aside>
+  <main id="chat"></main>
+  <aside id="side2">
+    <h3>Rules</h3><div id="rulebox"></div>
+    <h3>Moderation log</h3><div id="modlog"></div>
+  </aside>
+  <form id="composer" autocomplete="off">
+    <input id="msg" placeholder="Type a message…" maxlength="300">
+    <button>Send</button>
+  </form>
+</div>
+
+<script>
+const DEFAULT_RULES = `1. Be respectful. No insults, harassment or bullying.
+2. No spam: no repeated messages, no flooding, no excessive CAPS.
+3. No advertising or posting links.
+4. Stay roughly on topic.
+5. No hate speech, threats, sexual content or personal information.
+6. Pixel art is welcome as long as it is not offensive.`;
+
+const NAMES = "Maya,Jordan,Kai,Riley,Sam,Priya,Leo,Nora,Dev,Ana,Theo,Zoe,Marcus,Lena,Omar,Ivy,Finn,Mei,Carlos,Tess,Jules,Hana,Noah,Ruby,Eli,Sasha,Diego,Cleo,Aiden,Bea".split(",");
+const TAGS = ["xo","_","99","real","irl","tv","gg","","","07","x","yt"];
+const TRAITS = ["friendly and curious","sarcastic","shy and brief","hyper and uses lots of emojis","laid-back gamer","nerdy and talkative","grumpy","artsy","jokester","newbie asking questions"];
+const COLORS = ["#4fd1c5","#f6ad55","#fc8181","#b794f4","#63b3ed","#f6e05e","#68d391","#f687b3","#a0aec0","#fbd38d"];
+const PAL = ["#ffffff","#111111","#e53e3e","#ed8936","#ecc94b","#38a169","#3182ce","#805ad5","#ed64a6","#8b5a2b"];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pick = a => a[Math.floor(Math.random()*a.length)];
+
+let S = null, timers = [], busy = {chat:false, mod:false}, paused = false, revealed = false;
+
+$("rules").value = DEFAULT_RULES;
+function skillHint(){
+  const v = +$("skill").value;
+  $("skillHint").textContent = v + "/10 – " + (v <= 3 ? "sloppy: misses many violations, sometimes removes innocent messages, slow" : v <= 6 ? "average: misses some, makes the odd mistake" : v <= 8 ? "good: rarely misses or errs" : "expert: fast and nearly flawless") + ". Applies to bot moderators.";
+}
+$("skill").oninput = skillHint; skillHint();
+$("defRules").onclick = () => $("rules").value = DEFAULT_RULES;
+try { const k = localStorage.getItem("moddesk_key"); if (k) { $("key").value = k; $("remember").checked = true; } } catch(e){}
+
+$("start").onclick = start;
+$("provider").onchange = syncProvider;
+function syncProvider(){
+  const l = $("provider").value === "local";
+  $("localBox").style.display = l ? "block" : "none";
+  $("cloudBox").style.display = l ? "none" : "block";
+  $("cloudModel").style.display = l ? "none" : "block";
+}
+$("dl").onclick = async () => {
+  $("dl").disabled = true;
+  try { await loadLocal(); } catch(e){ $("progtxt").textContent = "Download failed: " + (e.message || e); }
+  $("dl").disabled = false;
+};
+$("quit").onclick = quit;
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; setStatus(paused ? "Paused" : "Running"); };
+$("peekBtn").onclick = () => {
+  if(!S) return;
+  S.peek = !S.peek;
+  $("peekBtn").textContent = S.peek ? "Hide removed" : "Show removed";
+  S.msgs.forEach(m => { if(m.deleted) showRemoved(m); });
+};
+$("reveal").onclick = () => { revealed = !revealed; $("reveal").textContent = revealed ? "Hide bots" : "Reveal bots"; renderUsers(); };
+
+function setStatus(t, err){ const s=$("status"); s.textContent=t; s.className = err ? "err" : ""; }
+
+async function start(){
+  const local = $("provider").value === "local";
+  const key = $("key").value.trim();
+  if(!local && !key){ alert("Enter your Groq API key first."); return; }
+  if(local){
+    $("start").disabled = true;
+    try { await loadLocal(); } catch(e){ $("progtxt").textContent = "Could not load model: " + (e.message || e); $("start").disabled = false; return; }
+    $("start").disabled = false;
+  } else {
+    try { if($("remember").checked) localStorage.setItem("moddesk_key", key); else localStorage.removeItem("moddesk_key"); } catch(e){}
+  }
+  const role = $("role").value;
+  const nBots = Math.max(2, Math.min(20, +$("nBots").value || 8));
+  let nMods = role === "solo" ? 0 : Math.max(0, Math.min(5, +$("nMods").value || 0));
+  if(role === "co" && nMods === 0) nMods = 1;
+  const names = [...NAMES].sort(() => Math.random()-.5);
+  const users = [];
+  for(let i=0;i<nBots;i++){
+    const n = names[i % names.length] + pick(TAGS);
+    users.push({name:n, color:COLORS[i%COLORS.length], bot:true, mod:i<nMods, trait:pick(TRAITS), strikes:0, banned:false, away:false, mood:clamp(+$("mood0").value*10 + Math.floor(Math.random()*21) - 10)});
+  }
+  const me = {name:"You", color:"#ffffff", bot:false, mod:role==="solo"||role==="co", strikes:0, banned:false};
+  if(role !== "watch") users.push(me);
+  S = { key, local, model:$("model").value, px:local?8:12, role, rules:$("rules").value.trim() || DEFAULT_RULES, topic:$("topic").value.trim(),
+        mis:+$("mis").value, speed:+$("speed").value, users, me, msgs:[], log:[], id:1, botMods:nMods>0, errs:0, peek:$("peek").checked, strict:+$("strict").value, skill:+$("skill").value, traffic:+$("traffic").value };
+  $("setup").style.display = "none";
+  $("app").style.display = "grid";
+  $("rulebox").textContent = S.rules;
+  $("composer").style.display = role === "watch" ? "none" : "flex";
+  $("chat").classList.toggle("canmod", S.me && S.me.mod && role !== "watch");
+  $("chat").innerHTML = ""; $("modlog").innerHTML = "";
+  paused = false; $("pause").textContent = "Pause"; revealed = false; $("reveal").textContent = "Reveal bots";
+  $("peekBtn").textContent = S.peek ? "Hide removed" : "Show removed";
+  renderUsers(); updateMood(); setStatus("Running");
+  sys("Welcome to the room. Topic: " + (S.topic || "anything"));
+  if(S.botMods) sys("Bot moderator skill: " + S.skill + "/10");
+  timers.push(setInterval(tickChat, S.speed));
+  if(S.botMods) timers.push(setInterval(tickMod, Math.round(S.speed*1.6*(1 + (7 - S.skill)*0.1))));
+  if(S.traffic) timers.push(setInterval(tickPresence, S.traffic));
+  tickChat();
+}
+
+function quit(){
+  timers.forEach(clearInterval); timers = []; S = null;
+  $("app").style.display = "none"; $("setup").style.display = "block";
+}
+
+function sys(t){ const d=document.createElement("div"); d.className="log"; d.style.color="var(--dim)"; d.textContent=t; $("chat").appendChild(d); scroll(); }
+function scroll(){ const c=$("chat"); c.scrollTop = c.scrollHeight; }
+
+function renderUsers(){
+  if(!S) return;
+  const row = u => {
+    const ban = S.me && S.me.mod && u !== S.me && !u.away ? `<button class="ghost" style="margin-left:auto;padding:1px 6px;font-size:11px" data-ban="${esc(u.name)}">${u.banned?"Unban":"Ban"}</button>` : "";
+    const mood = u.bot ? `<span title="Mood ${Math.round(u.mood)}/100">${moodEmoji(u.mood)}</span>` : "";
+    return `<div class="u ${u.banned?"banned":""} ${u.away?"away":""}"><span class="av" style="background:${u.color}">${esc(u.name[0])}</span><span>${esc(u.name)}</span>${mood}${u.mod?'<span class="badge">MOD</span>':""}${revealed&&u.bot?'<span class="badge bot">BOT</span>':""}${ban}</div>`;
+  };
+  const here = S.users.filter(u => !u.away), gone = S.users.filter(u => u.away);
+  $("ulist").innerHTML = here.map(row).join("") + (gone.length ? `<h3 style="margin-top:14px">Left the room</h3>` + gone.map(row).join("") : "");
+  $("ulist").querySelectorAll("[data-ban]").forEach(b => b.onclick = () => {
+    const u = S.users.find(x => x.name === b.dataset.ban);
+    if(u.banned){ u.banned=false; logMod("You", `unbanned ${u.name}`); } else banUser(u, "You", "banned manually");
+    renderUsers();
+  });
+}
+
+function addMsg(user, text, pixel, bad){
+  const m = {id:S.id++, user, text, pixel, deleted:false, reviewed:user.mod, t:new Date()};
+  S.msgs.push(m);
+  if(bad){
+    m.bad = true;
+    const SS = S;
+    setTimeout(() => { if(S === SS && !m.deleted && !m.moodDone){ m.moodDone = true; bumpMood(-3, "a rule-breaking message was left up"); } }, 20000);
+  }
+  const d = document.createElement("div");
+  d.className = "m"; d.id = "m"+m.id;
+  d.innerHTML = `<span class="av" style="background:${user.color}">${esc(user.name[0])}</span>
+    <div class="body"><div><span class="who" style="color:${user.color}">${esc(user.name)}</span>${user.mod?'<span class="badge">MOD</span>':""}${revealed&&user.bot?'<span class="badge bot">BOT</span>':""}<span class="t">${m.t.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div>
+    <div class="txt">${esc(text)}</div><div class="img"></div>
+    <div class="acts"><button class="ghost" data-a="del">Delete</button><button class="danger" data-a="ban">Ban user</button></div></div>`;
+  if(pixel) d.querySelector(".img").appendChild(drawPixel(pixel));
+  if(user === S.me || user.mod) d.querySelector(".acts").remove();
+  else d.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
+    if(b.dataset.a === "del") deleteMsg(m, "You", "removed manually");
+    else { deleteMsg(m, "You", "removed manually"); banUser(user, "You", "banned manually"); }
+  });
+  $("chat").appendChild(d); scroll();
+  return m;
+}
+
+function drawPixel(rows){
+  const n = rows.length, c = document.createElement("canvas"); c.width = n; c.height = n;
+  const g = c.getContext("2d");
+  rows.forEach((r,y) => [...r].forEach((ch,x) => { const i = +ch; if(i > 0 && i < 10){ g.fillStyle = PAL[i]; g.fillRect(x,y,1,1); } }));
+  return c;
+}
+
+function deleteMsg(m, by, reason){
+  if(m.deleted) return;
+  m.deleted = true; m.reviewed = true;
+  const el = $("m"+m.id);
+  m.removedBy = by; m.removedReason = reason;
+  if(el){ el.classList.add("del"); const a = el.querySelector(".acts"); if(a) a.remove(); showRemoved(m); }
+  m.user.strikes++;
+  moodOnDelete(m, by);
+  logMod(by, `removed ${m.user.name}'s message – ${reason}`);
+}
+
+function showRemoved(m){
+  const el = $("m"+m.id); if(!el || !m.deleted) return;
+  const txt = el.querySelector(".txt"), img = el.querySelector(".img");
+  const old = el.querySelector(".rm"); if(old) old.remove();
+  img.innerHTML = "";
+  if(S.peek){
+    txt.textContent = m.text;
+    if(m.pixel) img.appendChild(drawPixel(m.pixel));
+    el.classList.add("peek");
+    const n = document.createElement("div"); n.className = "rm";
+    n.textContent = "Removed by " + m.removedBy + " (" + m.removedReason + "). Only you can see this.";
+    el.querySelector(".body").appendChild(n);
+  } else {
+    txt.textContent = "[message removed by moderator]";
+    el.classList.remove("peek");
+  }
+}
+
+function banUser(u, by, reason){
+  if(u.banned || u.mod) return;
+  u.banned = true;
+  logMod(by, `banned ${u.name} – ${reason}`);
+  sys(`${u.name} was banned from the room.`);
+  renderUsers();
+  if(u === S.me) setStatus("You have been banned.", true);
+}
+
+function logMod(by, text){
+  const d = document.createElement("div"); d.className = "log"; d.innerHTML = `<b>${esc(by)}</b> ${esc(text)}`;
+  $("modlog").prepend(d);
+}
+
+$("composer").onsubmit = e => {
+  e.preventDefault();
+  if(!S || S.me.banned){ return; }
+  const t = $("msg").value.trim(); if(!t) return;
+  $("msg").value = ""; addMsg(S.me, t, null);
+  setTimeout(kickReply, 1200 + Math.random()*1800);
+  if(S.botMods) setTimeout(tickMod, 400);
+};
+
+// ---- Mood, joining/leaving and moderator skill ----
+const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+const isActive = u => u.bot && !u.banned && !u.away;
+const MISTAKES = ["looked like spam to me", "seemed off-topic", "sounded rude to me"];
+const LEAVE_HAPPY = ["gtg, later all", "brb, dinner time", "bye guys, this was fun!", "heading out, see ya"];
+const LEAVE_UNHAPPY = ["this room is a mess, im out", "mods asleep? bye", "not feeling this place anymore, later", "ok im done here"];
+const HELLO_NEW = ["hey all", "hi! what did i miss", "yo, just found this room", "hello everyone"];
+const HELLO_BACK = ["back!", "ok im back, miss anything?", "hey again", "back from my break"];
+const missRate = () => Math.max(0, 9 - S.skill) * 0.07;
+const falseRate = () => Math.max(0, 8 - S.skill) * 0.02;
+const moodEmoji = v => v >= 80 ? "😄" : v >= 60 ? "🙂" : v >= 40 ? "😐" : v >= 20 ? "🙁" : "😠";
+function moodLine(u){
+  const v = Math.round(u.mood == null ? 60 : u.mood);
+  let t = `Your mood about this room is ${v}/100. `;
+  if(v < 30) t += "You are fed up: briefly complain about the chaos or the moderation, and you might mention leaving. ";
+  else if(v < 50) t += "You are a bit bored or annoyed. ";
+  else if(v > 80) t += "You really enjoy this room and are upbeat. ";
+  return t;
+}
+function roomMood(){ const a = S.users.filter(isActive); return a.length ? a.reduce((t, u) => t + u.mood, 0) / a.length : 60; }
+function updateMood(){ if(!S) return; const v = Math.round(roomMood()); $("moodm").value = v; $("moodtxt").textContent = moodEmoji(v) + " " + v + "/100"; }
+function bumpMood(d, why, skip){
+  if(!S) return;
+  S.users.forEach(u => { if(isActive(u) && u !== skip) u.mood = clamp(u.mood + d); });
+  logMod("Room mood", (d > 0 ? "+" : "") + d + ": " + why);
+  updateMood(); renderUsers();
+}
+function moodOnDelete(m, by){
+  const au = m.user;
+  const wrongful = !!m.wrong || (by === "You" && au.bot && !m.bad);
+  if(au.bot) au.mood = clamp(au.mood - (wrongful ? 18 : 8));
+  if(wrongful) bumpMood(-4, "an innocent message was removed", au);
+  else if(m.bad && !m.moodDone){ m.moodDone = true; bumpMood(2, "a rule-breaking message was removed", au); }
+  else { updateMood(); renderUsers(); }
+}
+function botLeave(u){
+  if(Math.random() < 0.7) addMsg(u, pick(u.mood < 35 ? LEAVE_UNHAPPY : LEAVE_HAPPY), null);
+  u.away = true; u.mood = clamp(u.mood + 15);
+  sys(u.name + " left the room."); renderUsers(); updateMood();
+}
+function botJoin(u, isNew){
+  u.away = false;
+  sys(u.name + (isNew ? " joined the room." : " rejoined the room."));
+  renderUsers(); updateMood();
+  if(Math.random() < 0.6) addMsg(u, pick(isNew ? HELLO_NEW : HELLO_BACK), null);
+}
+function newBot(){
+  const used = S.users.map(x => x.name);
+  for(let i = 0; i < 40; i++){
+    const n = pick(NAMES) + pick(TAGS);
+    if(!used.includes(n)) return {name:n, color:COLORS[S.users.length % COLORS.length], bot:true, mod:false, trait:pick(TRAITS), strikes:0, banned:false, away:false, mood:clamp(roomMood() + Math.floor(Math.random()*21) - 10)};
+  }
+  return null;
+}
+function tickPresence(){
+  if(!S || paused) return;
+  S.users.forEach(u => { if(u.bot && !u.banned) u.mood = clamp(u.mood + (60 - u.mood)*0.04 + (Math.random()*2 - 1)); });
+  const act = S.users.filter(isActive), rm = roomMood();
+  const leavers = act.filter(u => !u.mod);
+  let left = null;
+  if(act.length > 2 && leavers.length){
+    const u = pick(leavers);
+    if(Math.random() < clamp(0.06 + (55 - u.mood)/100*0.6, 0.02, 0.6)){ left = u; botLeave(u); }
+  }
+  const away = S.users.filter(u => u.bot && !u.banned && u.away && u !== left);
+  if(away.length && Math.random() < clamp(0.12 + (rm - 45)/100*0.5, 0.03, 0.4)) botJoin(pick(away), false);
+  else if(S.users.filter(u => u.bot).length < 24 && Math.random() < clamp(0.05 + (rm - 40)/100*0.25, 0.01, 0.25)){
+    const b = newBot(); if(b){ S.users.push(b); botJoin(b, true); }
+  }
+  updateMood(); renderUsers();
+}
+
+function nm(u){ return S.me && u === S.me ? "Guest" : u.name; }
+
+// ---- Make the room respond to the human user ----
+function kickReply(){
+  if(!S) return;
+  if(busy.chat){ setTimeout(kickReply, 1200); return; }
+  tickChat();
+}
+function pendingTarget(){
+  if(!S || !S.me || S.me.banned) return null;
+  const now = Date.now();
+  for(const m of S.msgs){
+    if(m.user !== S.me || m.deleted || now - m.t > 180000) continue;
+    if(!m.want) m.want = 1 + (Math.random() < 0.5 ? 1 : 0);
+    if((m.replies || 0) < m.want) return m;
+  }
+  return null;
+}
+function pickResponder(target){
+  const live = S.users.filter(isActive);
+  const done = target.by || [];
+  const fresh = live.filter(u => !done.includes(u));
+  const low = target.text.toLowerCase();
+  const named = fresh.filter(u => {
+    const base = u.name.replace(/[^a-z]/gi, "");
+    return base && new RegExp("\\b" + base + "\\b", "i").test(low);
+  });
+  if(named.length) return pick(named);
+  const mods = fresh.filter(u => u.mod);
+  if(mods.length && /\b(rules?|mods?|moderators?|ban(ned)?|delet(e|ed)|remov(e|ed)|allowed|warn(ed|ing)?)\b/i.test(low)) return pick(mods);
+  return pick(fresh.length ? fresh : live);
+}
+function modNotice(mod, m, why, banned){
+  if(!S || mod.banned || (m.user !== S.me && Math.random() > 0.5)) return;
+  const addr = m.user === S.me ? "Hey" : "@" + m.user.name;
+  const lines = banned
+    ? [`${addr}, you're banned from the room: ${why}.`, `${addr}, that's the last straw. Banned for ${why}.`]
+    : [`${addr}, I removed your message: ${why}. Please check the rules.`, `${addr}, heads up, that one broke the rules (${why}). Keep it friendly, please.`, `${addr}, message removed: ${why}. Next time it may be a ban.`];
+  setTimeout(() => { if(S && !mod.banned) addMsg(mod, pick(lines), null); }, 500 + Math.random()*900);
+}
+
+function recent(n){
+  return S.msgs.filter(m => !m.deleted).slice(-n).map(m => `${nm(m.user)}: ${m.text}${m.pixel ? " [posted pixel art]" : ""}`).join("\n");
+}
+
+async function groq(system, user, maxTokens){
+  if(S.local) return localAI(system, user, maxTokens);
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.key}, signal: AbortSignal.timeout(30000),
+    body: JSON.stringify({ model:S.model, temperature:0.9, max_tokens:maxTokens||400, response_format:{type:"json_object"},
+      messages:[{role:"system",content:system},{role:"user",content:user}] })
+  });
+  if(!r.ok){ const t = await r.text(); throw new Error(r.status + " " + t.slice(0,160)); }
+  const j = await r.json();
+  return JSON.parse(j.choices[0].message.content);
+}
+
+const STRICT_TXT = {1:"Lenient: only act on obvious, serious violations.", 2:"Balanced: only act on clear violations of a listed rule.", 3:"Strict: act on any violation of a listed rule, including minor ones."};
+function ruleList(){ return S.rules.split("\n").map(x => x.trim()).filter(Boolean).map(x => x.replace(/^\d+[.)]\s*/, "")); }
+const NEG = /\b(not|isn't|aren't|wasn't|never|no)\b|n't/i;
+
+function withTimeout(p, ms){
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("The model took too long to answer")), ms))]);
+}
+function pickBad(u, mis, art){
+  if(art || u.mod || mis <= 0) return null;
+  if(Math.random() < mis * 0.05 || (S.sinceBad || 0) >= 7){ S.sinceBad = 0; return pick(MISBEHAVE); }
+  S.sinceBad = (S.sinceBad || 0) + 1;
+  return null;
+}
+function applyBad(bad, t){
+  if(!bad) return t;
+  if(bad[0] === "caps") t = t.toUpperCase();
+  if(bad[0] === "spam"){ const w = t.split(/\s+/).slice(0,3).join(" "); t = w + " " + w + " " + w; }
+  if(bad[0] === "ad" && !/www\./i.test(t)) t += " www.cool-stuff.example";
+  return t;
+}
+function ruleNum(a, rl){
+  const mm = String(a.rule == null ? "" : a.rule).match(/\d+/);
+  const n = mm ? parseInt(mm[0], 10) : 0;
+  if(n >= 1 && n <= rl.length) return n;
+  const words = String(a.reason || "").toLowerCase().match(/[a-z]{5,}/g) || [];
+  const i = rl.findIndex(r => words.some(w => r.toLowerCase().includes(w)));
+  return i >= 0 ? i + 1 : 0;
+}
+
+let engine = null, engineId = null, queue = Promise.resolve();
+
+async function loadLocal(){
+  if(!navigator.gpu) throw new Error("This browser has no WebGPU. Use a recent Chrome or Edge on desktop.");
+  const ad = await navigator.gpu.requestAdapter();
+  if(!ad) throw new Error("No WebGPU adapter found. Check chrome://gpu and make sure hardware acceleration is on.");
+  const f16 = ad.features.has("shader-f16");
+  const chosen = $("localModel").value;
+  const id16 = chosen.replace("q4f32_1","q4f16_1"), id32 = chosen.replace("q4f16_1","q4f32_1");
+  const tries = f16 ? [id16, id32] : [id32];
+  if(engine && engineId === tries[0]){ $("progtxt").textContent = "Model already loaded."; return; }
+  const prog = $("prog"), txt = $("progtxt");
+  prog.style.display = "block"; prog.value = 0; txt.textContent = "Starting…";
+  const webllm = await import("https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.79/+esm");
+  if(engine){ try { await engine.unload(); } catch(e){} engine = null; engineId = null; }
+  let lastErr;
+  for(const t of tries){
+    try {
+      txt.textContent = (t === tries[0] ? "Loading " : "Trying compatible build ") + t + "…";
+      engine = await webllm.CreateMLCEngine(t, { initProgressCallback: p => { prog.value = p.progress || 0; txt.textContent = p.text; } });
+      engineId = t;
+      txt.textContent = "Model ready (" + (t.includes("q4f32") ? "32-bit build" : "16-bit build") + "). It is cached in this browser, so next time it loads without downloading.";
+      return;
+    } catch(e){ lastErr = e; engine = null; }
+  }
+  throw new Error((lastErr && lastErr.message || lastErr) + " | Your GPU or driver cannot run these WebGPU kernels. Try the smallest model, update Chrome and your graphics driver, or switch the AI engine back to Groq.");
+}
+
+function localAI(system, user, maxTokens){
+  const run = async () => {
+    const r = await engine.chat.completions.create({
+      messages:[{role:"system",content:system},{role:"user",content:user}],
+      temperature:0.8, max_tokens:maxTokens||400, response_format:{type:"json_object"}
+    });
+    return parseJSON(r.choices[0].message.content);
+  };
+  const p = withTimeout(queue.then(run, run), 90000);
+  queue = p.catch(() => {});
+  return p;
+}
+
+function parseJSON(t){
+  try { return JSON.parse(t); } catch(e){
+    const m = String(t).match(/\{[\s\S]*\}/);
+    if(m){ try { return JSON.parse(m[0]); } catch(e2){} }
+    throw new Error("Model returned invalid JSON");
+  }
+}
+
+const SPRITES = {
+  heart:["00000000","02200220","22222222","22222222","22222222","02222220","00222200","00022000"],
+  smiley:["00444400","04444440","44144144","44444444","41444414","44111144","04444440","00444400"],
+  tree:["00055000","00555500","05555550","55555555","00555500","05555550","00099000","00099000"],
+  cat:["30000003","33000033","33333333","31333313","33333333","33388333","33333333","03333330"],
+  house:["00022000","00222200","02222220","22222222","99999999","96999699","96991699","99991999"],
+  star:["00004000","00004000","00044400","44444444","04444440","00444400","00440440","04400044"]
+};
+const MISBEHAVE = [
+  ["caps","Write your message in a loud, annoyed tone."],
+  ["rude","Write a mildly rude remark aimed at someone in the chat."],
+  ["ad","Advertise your own channel and include the link www.cool-stuff.example in your message."],
+  ["spam","Write a very short phrase of two or three words."],
+  ["off","Say something completely random that has nothing to do with the room topic."]
+];
+
+function localText(system, user, maxTokens, temp){
+  const run = async () => {
+    const r = await engine.chat.completions.create({
+      messages:[{role:"system",content:system},{role:"user",content:user}],
+      temperature:temp == null ? 0.9 : temp, max_tokens:maxTokens||60, presence_penalty:0.6, frequency_penalty:0.4
+    });
+    return String(r.choices[0].message.content || "").trim();
+  };
+  const p = withTimeout(queue.then(run, run), 90000);
+  queue = p.catch(() => {});
+  return p;
+}
+
+async function localChat(u, mis, target){
+  const art = !target && Math.random() < 0.14 ? pick(Object.keys(SPRITES)) : null;
+  const bad = target ? null : pickBad(u, mis, art);
+  const sys_ = `You are ${u.name}, a regular person in a public online chat room about: ${S.topic}. Your personality: ${u.trait}. ${moodLine(u)}You type casually in one short message, under 20 words. Never mention being an AI. ${u.mod ? "You are also a moderator; if asked about the rules or moderation, answer helpfully. " : ""}Output only the chat message itself, with no quotes and no name prefix.`;
+  let task = "Write your next message in the chat. React naturally to what was said, or start a new topic if the room is quiet.";
+  if(art) task = `You just posted a little pixel drawing of a ${art}. Write a short message to go with it.`;
+  else if(bad) task = bad[1];
+  if(target) task = `Guest (a real person) just wrote: "${target.text}". Reply directly to Guest in one short, natural message. Do not ignore them.`;
+  let t = await localText(sys_, "Recent chat:\n" + (recent(8) || "(empty room)") + "\n\n" + task, 60);
+  if(!S) return;
+  t = t.split("\n")[0].replace(/^\s*[\w.\-]{2,24}:\s*/, "").replace(/^["'“”]+|["'“”]+$/g, "").trim().slice(0,200);
+  if(t.length < 2 || /^text\.?$/i.test(t)) return;
+  const last = S.msgs.slice(-8).map(m => m.text.toLowerCase());
+  if(last.includes(t.toLowerCase())) return;
+  t = applyBad(bad, t);
+  if(isActive(u)) addMsg(u, t, art ? SPRITES[art] : null, !!bad);
+}
+
+async function localMod(mod, m){
+  if(!m || m.deleted){ if(m) m.reviewed = true; return; }
+  const t = m.text, R = S.rules, rl = ruleList();
+  let verdict = null, reason = "";
+  const letters = t.replace(/[^a-z]/gi, "");
+  const narrow = /\b(you|u|ur|your|you're|youre|ya)\b[^.!?\n]{0,30}\b(idiots?|stupid|dumb|morons?|losers?|trash|ugly|pathetic|clowns?|useless)\b|\bshut up\b|\bhate you\b/i;
+  const broad = /\b(idiots?|stupid|dumb|morons?|losers?|trash|ugly|pathetic|clowns?|useless|shut up|hate you)\b/i;
+  if(/caps/i.test(R) && letters.length >= 8 && letters.replace(/[^A-Z]/g, "").length / letters.length > 0.7){ verdict = "delete"; reason = "excessive caps"; }
+  else if(/link|advertis/i.test(R) && /https?:\/\/|www\.|\.com\b/i.test(t)){ verdict = "delete"; reason = "links or advertising"; }
+  else if(/spam/i.test(R) && /(\b.{2,20}?)\s+\1\s+\1/i.test(t)){ verdict = "delete"; reason = "spam"; }
+  else if(S.strict >= 2 && /respect|insult|harass|bully|rude/i.test(R) && !NEG.test(t) && (S.strict === 3 ? broad : narrow).test(t)){ verdict = "delete"; reason = "insults or disrespect"; }
+  else if(S.strict >= 2){
+    const sys_ = `You are ${mod.name}, a moderator of an online chat room. Rules:\n${rl.map((r, i) => (i+1) + ". " + r).join("\n")}\nMost messages are fine. Greetings, questions, short replies, friendly banter and small talk are always OK. Answer DELETE only if the message clearly breaks one of the rules, and give the rule number. Format: OK   or   DELETE - rule N. When unsure, answer OK.`;
+    const raw = await localText(sys_, `${m.user.name} wrote: "${t}"${m.pixel ? " (with a pixel picture)" : ""}`, 20, 0.2);
+    if(!S) return;
+    const r = raw.match(/rule\s*#?\s*(\d+)/i);
+    const rn = /\bdelete\b/i.test(raw) ? ruleNum({rule: r ? r[1] : null, reason: raw}, rl) : 0;
+    if(rn){ verdict = "delete"; reason = "breaks rule " + rn + ": " + rl[rn-1].slice(0,50); }
+  }
+  if(verdict && Math.random() < missRate()) verdict = null;
+  else if(!verdict && !m.user.mod && Math.random() < falseRate()){ verdict = "delete"; reason = pick(MISTAKES); m.wrong = !m.bad; }
+  m.reviewed = true;
+  if(verdict){
+    deleteMsg(m, mod.name, reason);
+    const lim = {1:5, 2:4, 3:3}[S.strict];
+    const willBan = m.user.strikes >= lim;
+    modNotice(mod, m, willBan ? "repeated violations" : reason, willBan);
+    if(willBan) banUser(m.user, mod.name, "repeated violations");
+  }
+}
+
+async function tickChat(){
+  if(!S || paused || busy.chat) return;
+  const pool = S.users.filter(isActive);
+  if(!pool.length){ setStatus(S.users.some(u => u.bot && u.away && !u.banned) ? "Everyone has left the room. Waiting for someone to come back…" : "Every bot is banned. Unban someone or exit."); return; }
+  const target = pendingTarget();
+  const u = target ? pickResponder(target) : pick(pool);
+  if(target){ target.replies = (target.replies || 0) + 1; (target.by = target.by || []).push(u); }
+  busy.chat = true;
+  const mis = u.mod ? 0 : S.mis;
+  const sys_ = `You are ${u.name}, a real person in a public online chat room. Never say or hint that you are an AI or bot, and never mention being simulated. Personality: ${u.trait}. Write like a normal person typing fast: one short message, casual, lowercase is fine.
+Room topic: ${S.topic}
+Room rules:
+${S.rules}
+Troublemaking level: ${mis}/10. At 0 you always follow the rules. At higher levels you sometimes (not always) break a rule in a mild, realistic way, such as spam, ALL CAPS, rude remarks, advertising, or going off topic. Never use slurs, sexual content, threats or anything seriously harmful, even if it breaks a rule.
+${u.strikes ? "You have already been warned "+u.strikes+" time(s) by moderators." : ""} ${moodLine(u)}
+If a moderator or user said something to you, you may react to it. Always respond to the person called Guest when they speak to the room; they are a real person and should never be ignored.${u.mod ? " You are a moderator: besides moderating, chat warmly and answer questions about the rules." : ""}
+Pixel art: roughly 1 message in 6 you may post a small pixel picture along with your message. Pixel art is ${S.px} rows of ${S.px} characters, each a digit. Palette: 0 transparent/white, 1 black, 2 red, 3 orange, 4 yellow, 5 green, 6 blue, 7 purple, 8 pink, 9 brown. Make it a recognizable simple picture (heart, smiley, tree, cat, house, etc.).
+Reply as JSON only: {"message": "<your actual chat message>", "pixel": null} or {"message": "<your actual chat message>", "pixel": ["${S.px} chars", ... ${S.px} rows]}`;
+  try {
+    if(S.local){ await localChat(u, mis, target); S.errs = 0; if(!paused) setStatus("Running"); busy.chat = false; return; }
+    const bad = target ? null : pickBad(u, mis, null);
+    const out = await groq(sys_, "Recent chat:\n" + (recent(S.local?8:14) || "(empty room)") + (target ? `\n\nGuest just wrote: "${target.text}"\nReply directly to Guest in one short, natural message.` : "\n\nWrite your next message.") + (bad ? "\nFor this one message, deliberately break a chat rule in a mild, realistic way: " + bad[1] + " Set pixel to null." : ""), 500);
+    if(!S) return;
+    if(out.message && bad){ out.message = applyBad(bad, String(out.message)); out.pixel = null; }
+    if(isActive(u) && out.message){
+      let px = null;
+      if(Array.isArray(out.pixel) && out.pixel.length >= 4 && out.pixel.length <= 16){
+        const n = out.pixel.length;
+        px = out.pixel.map(r => String(r).replace(/[^0-9]/g,"0").padEnd(n,"0").slice(0,n));
+      }
+      addMsg(u, String(out.message).slice(0,300), px, !!bad);
+    }
+    S.errs = 0; if(!paused) setStatus("Running");
+  } catch(e){ handleErr(e); }
+  busy.chat = false;
+}
+
+async function tickMod(){
+  if(!S || paused || busy.mod) return;
+  const mods = S.users.filter(isActive).filter(u => u.mod);
+  if(!mods.length) return;
+  const pending = S.msgs.filter(m => !m.reviewed && !m.deleted);
+  pending.sort((a, b) => (b.user === S.me) - (a.user === S.me));
+  const todo = pending.slice(0, S.local ? 4 : 8);
+  if(!todo.length) return;
+  busy.mod = true;
+  const mod = pick(mods);
+  const list = todo.map(m => `id ${m.id} | ${m.user.name} (strikes: ${m.user.strikes}): ${m.text}${m.pixel?(S.local?" [pixel art attached]":" [pixel art attached: rows "+m.pixel.join("/")+"]"):""}`).join("\n");
+  const rl = ruleList();
+  const sys_ = `You are ${mod.name}, a volunteer moderator in an online chat room. Act like a human moderator and never reveal you are an AI.
+Room rules:
+${rl.map((r, i) => (i+1) + ". " + r).join("\n")}
+For each message choose "ok", "delete" or "ban". ${STRICT_TXT[S.strict]} Greetings, short replies, questions, friendly banter and small talk are always ok. When in doubt, choose ok. To delete you must give the exact rule number the message breaks; if you cannot, choose ok. Use ban only for severe violations (threats, hate, sexual content) or when the user already has 3 or more strikes and breaks a rule again.
+Reply as JSON only: {"actions":[{"id":<number>,"action":"ok|delete|ban","rule":<rule number, or 0 if none>,"reason":"short reason"}]}`;
+  try {
+    if(S.local){ await localMod(mod, todo[0]); S.errs = 0; busy.mod = false; return; }
+    const out = await groq(sys_, "Messages to review:\n" + list, 500);
+    if(!S) return;
+    (out.actions || []).forEach(a => {
+      const m = S.msgs.find(x => x.id === a.id); if(!m || m.deleted) return;
+      m.reviewed = true;
+      let act = a.action;
+      const rn = ruleNum(a, rl);
+      if((act === "delete" || act === "ban") && !rn) return;
+      if((act === "delete" || act === "ban") && Math.random() < missRate()){ m.missed = true; return; }
+      if(act === "ban" && m.user.strikes < 2 && !/threat|hate|slur|sexual|personal info/i.test(a.reason || "")) act = "delete";
+      const why = (a.reason || "rule violation") + " (rule " + rn + ")";
+      if(act === "delete"){ deleteMsg(m, mod.name, why); modNotice(mod, m, a.reason || "rule violation", false); }
+      else if(act === "ban"){ deleteMsg(m, mod.name, why); modNotice(mod, m, a.reason || "severe violation", true); banUser(m.user, mod.name, a.reason || "severe violation"); }
+    });
+    todo.forEach(m => {
+      if(!m.deleted && !m.missed && !m.user.mod && Math.random() < falseRate()){
+        const r = pick(MISTAKES); m.wrong = !m.bad;
+        deleteMsg(m, mod.name, r + " (rule " + (1 + Math.floor(Math.random()*rl.length)) + ")");
+        modNotice(mod, m, r, false);
+      }
+    });
+    todo.forEach(m => m.reviewed = true);
+    S.errs = 0;
+  } catch(e){ handleErr(e); }
+  busy.mod = false;
+}
+
+function handleErr(e){
+  S.errs++;
+  const msg = String(e.message || e);
+  setStatus("API error: " + msg, true);
+  if(/^(401|403)/.test(msg) || S.errs >= 5){ paused = true; $("pause").textContent = "Resume"; }
+}
+</script>
+</body>
+</html>
