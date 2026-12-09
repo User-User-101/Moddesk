@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModDesk Multiplayer</title>
+<style>
+:root{--bg:#14181d;--panel:#1c222a;--line:#2d3641;--ink:#e8edf2;--dim:#8a97a6;--acc:#4fd1c5;--bad:#ff6b6b}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Trebuchet MS","Segoe UI",sans-serif;color-scheme:dark}
+h1,h2{font-family:Georgia,serif;margin:0}
+button,input{font:inherit;color:inherit;background:#232b35;border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+button{cursor:pointer;background:var(--acc);color:#06201d;border:0;font-weight:700}
+aside input,aside select,aside textarea{width:100%;margin:3px 0}aside input[type=number]{width:50%}aside textarea{font:13px/1.35 inherit;background:#232b35;color:inherit;border:1px solid var(--line);border-radius:6px;padding:6px}
+button.g{background:#232b35;color:var(--ink);border:1px solid var(--line);font-weight:400}button.d{background:var(--bad);color:#2b0606}
+a{color:var(--acc)}.dim{color:var(--dim);font-size:13px}.err{color:var(--bad)}
+.box{max-width:420px;margin:8vh auto;padding:0 18px}.box input{width:100%;margin:6px 0}
+.v{display:none}.v.on{display:block}
+#room.on{display:grid;height:100%;grid-template-columns:1fr 300px;grid-template-rows:auto 1fr auto}
+#bar{grid-column:1/3;display:flex;gap:10px;align-items:center;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+#bar h2{margin-right:auto;font-size:19px}
+#chat{overflow:auto;padding:12px 16px}.m{margin-bottom:8px;overflow-wrap:anywhere}.m b{margin-right:6px}.m small{color:var(--dim);margin-left:6px}
+.m.x .t{color:var(--dim);font-style:italic}.m button{padding:0 6px;font-size:11px;margin-left:6px}
+aside{background:var(--panel);border-left:1px solid var(--line);padding:12px;overflow:auto}aside h3{margin:0 0 8px;font-size:14px;color:var(--dim)}
+.u{display:flex;align-items:center;gap:6px;padding:3px 0}.u button{margin-left:auto;padding:1px 6px;font-size:11px}
+.tag{background:#f6c453;color:#2b2100;border-radius:4px;font-size:11px;padding:0 5px;font-weight:700}
+#comp{grid-column:1;display:flex;gap:8px;padding:10px 14px;background:var(--panel);border-top:1px solid var(--line)}#comp input{flex:1}
+@media(max-width:700px){#room.on{grid-template-columns:1fr}#bar,#comp{grid-column:1}aside{display:none}}
+.rm{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.rm span{margin-right:auto}
+</style></head><body>
+
+<section id="auth" class="v on"><div class="box">
+  <h1>ModDesk</h1><p class="dim">Multiplayer chat rooms. Pick one name and keep it. <a href="/sim.html">Solo moderation simulator</a></p>
+  <input id="n" placeholder="Username (3-20 letters, numbers, _)" autocomplete="username" maxlength="20">
+  <input id="p" type="password" placeholder="Password (8+ characters)" autocomplete="current-password">
+  <input id="c" type="password" placeholder="Admin verification code (optional, sign up only)" autocomplete="off">
+  <div><button id="login">Log in</button> <button id="signup" class="g">Sign up</button></div>
+  <p id="aerr" class="err"></p></div></section>
+
+<section id="lobby" class="v"><div class="box">
+  <h1>Lobby</h1><p class="dim">Signed in as <b id="me"></b> <span id="adm"></span> · <a href="#" id="out">Log out</a></p>
+  <h2 style="font-size:17px;margin-top:18px">Start a lobby</h2>
+  <input id="rn" placeholder="Room name" maxlength="40"> <button id="mk">Create room</button>
+  <h2 style="font-size:17px;margin-top:18px">Join with a code</h2>
+  <input id="rc" placeholder="Room code" maxlength="6" style="text-transform:uppercase"> <button id="jn">Join</button>
+  <h2 style="font-size:17px;margin-top:18px">Your rooms</h2><div id="mine" class="dim">None yet.</div>
+  <p id="lerr" class="err"></p></div></section>
+
+<section id="room" class="v">
+  <div id="bar"><h2 id="rt"></h2><span id="botflag" class="tag" style="display:none" title="The host runs AI-simulated users in this room">AI bots on</span><span class="dim">Code: <b id="code"></b></span><button class="g" id="bn" style="display:none">Bans</button><button class="g" id="lv">Lobby</button></div>
+  <main id="chat"></main>
+  <aside><h3>In the room</h3><div id="ul"></div><div id="bans"></div>
+  <details id="hostbots" style="display:none;margin-top:14px"><summary><b>Host: AI bots</b></summary>
+    <p class="dim">Bots run in your browser while you stay in this room. Your Groq key never leaves your device.</p>
+    <select id="bprov"><option value="groq">Groq cloud (API key)</option><option value="local">Local model (WebGPU)</option></select>
+    <div id="bcloud"><input id="bkey" type="password" placeholder="Groq API key (gsk_...)" autocomplete="off">
+      <select id="bmodel"><option>llama-3.1-8b-instant</option><option>llama-3.3-70b-versatile</option><option>openai/gpt-oss-20b</option></select></div>
+    <div id="blocal" style="display:none"><select id="localModel">
+      <option value="SmolLM2-360M-Instruct-q4f16_1-MLC">SmolLM2 360M – smallest, ~0.4 GB (basic chat)</option>
+      <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen2.5 0.5B – ~0.9 GB</option>
+      <option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Llama 3.2 1B – ~1 GB</option>
+      <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC" selected>Qwen2.5 1.5B – ~1.7 GB (best balance)</option>
+      <option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">Llama 3.2 3B – ~2.3 GB (best quality, slower)</option>
+    </select>
+      <progress id="prog" max="1" value="0" style="width:100%;display:none"></progress><div id="progtxt" class="dim"></div></div>
+    <label class="dim">Bot chatters / bot moderators</label><div style="display:flex;gap:6px"><input id="bn" type="number" min="2" max="16" value="6"><input id="bnm" type="number" min="0" max="4" value="2"></div>
+    <label class="dim">Troublemaking</label><input id="bmis" type="range" min="0" max="10" value="4">
+    <label class="dim">Starting happiness</label><input id="bmood" type="range" min="0" max="10" value="6">
+    <label class="dim">Moderator skill</label><input id="bskill" type="range" min="1" max="10" value="7">
+    <label class="dim">Chat speed</label><select id="bspeed"><option value="7000">Slow</option><option value="4000" selected>Normal</option><option value="2200">Fast</option></select>
+    <label class="dim">Moderator strictness</label><select id="bstrict"><option value="1">Lenient</option><option value="2" selected>Balanced</option><option value="3">Strict</option></select>
+    <label class="dim">Joining and leaving</label><select id="btraffic"><option value="0">Off</option><option value="16000">Low</option><option value="9000" selected>Normal</option><option value="5000">High</option></select>
+    <label class="dim">Topic</label><input id="btopic" value="General hangout – games, music, daily life">
+    <label class="dim">Rules</label><textarea id="brules" rows="6" style="width:100%">1. Be respectful. No insults, harassment or bullying.
+2. No spam: no repeated messages, no flooding, no excessive CAPS.
+3. No advertising or posting links.
+4. Stay roughly on topic.
+5. No hate speech, threats, sexual content or personal information.</textarea>
+    <button id="bgo" style="margin-top:6px">Start bots</button> <div id="bstat" class="dim"></div>
+    <div class="dim">Room mood <meter id="moodm" min="0" max="100" low="35" high="65" optimum="100" value="60"></meter> <span id="moodtxt"></span></div>
+    <div id="blist"></div><h3 style="margin-top:10px">Bot moderation log</h3><div id="blog" class="dim"></div></details></aside>
+  <form id="comp" autocomplete="off"><input id="msg" maxlength="300" placeholder="Type a message…"><button>Send</button></form>
+</section>
+
+<script src="/bots.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let ws,tok=localStorage.getItem('tok'),me={},cur=null,stop=false;
+const show=id=>['auth','lobby','room'].forEach(s=>$(s).classList.toggle('on',s===id));
+const send=o=>ws&&ws.readyState===1&&ws.send(JSON.stringify(o));
+
+async function auth(kind){
+  $('aerr').textContent='';
+  const r=await fetch('/api/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('n').value.trim(),password:$('p').value,code:$('c').value.trim()})});
+  const j=await r.json().catch(()=>({error:'Server error.'}));
+  if(!r.ok){$('aerr').textContent=j.error;return}
+  tok=j.token;localStorage.setItem('tok',tok);$('p').value='';$('c').value='';connect();
+}
+$('login').onclick=()=>auth('login');$('signup').onclick=()=>auth('signup');
+$('out').onclick=e=>{e.preventDefault();stop=true;botsStop();localStorage.removeItem('tok');tok=null;cur=null;ws&&ws.close();show('auth')};
+
+function connect(){
+  stop=false;ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  ws.onopen=()=>send({t:'auth',token:tok});
+  ws.onmessage=e=>on(JSON.parse(e.data));
+  ws.onclose=ev=>{if(ev.code===4003){stop=true;document.body.innerHTML='<div class="box"><h1>Banned</h1><p>You are banned from this server.</p></div>'}else if(tok&&!stop)setTimeout(connect,2000)};
+}
+function rooms(list){
+  $('mine').innerHTML='';
+  if(!list.length){$('mine').textContent='None yet.';return}
+  list.forEach(r=>{const d=document.createElement('div');d.className='rm';const s=document.createElement('span');s.textContent=r.name+' ('+r.code+')';
+    const b=document.createElement('button');b.textContent='Open';b.onclick=()=>send({t:'join',code:r.code});d.append(s,b);$('mine').append(d)});
+}
+function line(m){
+  const d=document.createElement('div');d.className='m';d.id='m'+m.id;
+  const b=document.createElement('b');b.textContent=m.user_name;
+  const t=document.createElement('span');t.className='t';t.textContent=m.body;
+  const s=document.createElement('small');s.textContent=new Date(m.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  d.append(b,t,s);
+  if(me.admin){const x=document.createElement('button');x.className='g';x.textContent='delete';x.onclick=()=>send({t:'del',id:m.id});d.append(x)}
+  $('chat').append(d);$('chat').scrollTop=1e9;
+}
+function users(list){
+  $('ul').innerHTML='';
+  list.forEach(u=>{const d=document.createElement('div');d.className='u';const s=document.createElement('span');s.textContent=u.name;d.append(s);
+    if(u.admin){const g=document.createElement('span');g.className='tag';g.textContent='ADMIN';d.append(g)}
+    else if(me.admin&&u.name!==me.name){const b=document.createElement('button');b.className='d';b.textContent='IP ban';
+      b.onclick=()=>{const r=prompt('Reason for IP banning '+u.name+'?');if(r!==null)send({t:'ipban',name:u.name,reason:r})};d.append(b)}
+    $('ul').append(d)});
+}
+function bans(list){
+  const el=$('bans');el.innerHTML='<h3 style="margin-top:14px">IP bans</h3>';
+  if(!list.length)el.append('None.');
+  list.forEach(b=>{const d=document.createElement('div');d.className='u';const s=document.createElement('span');s.className='dim';s.textContent=(b.user_name||'?')+' · '+b.ip;
+    const x=document.createElement('button');x.className='g';x.textContent='Unban';x.onclick=()=>send({t:'unban',ip:b.ip});d.append(s,x);el.append(d)});
+}
+function on(m){
+  if(m.t==='authfail'){stop=true;localStorage.removeItem('tok');tok=null;show('auth');return}
+  if(m.t==='ready'){me={name:m.name,admin:m.admin};$('me').textContent=m.name;$('adm').innerHTML=m.admin?'<span class="tag">ADMIN</span>':'';$('bn').style.display=m.admin?'':'none';
+    rooms(m.rooms);if(cur)send({t:'join',code:cur});else show('lobby')}
+  else if(m.t==='rooms')rooms(m.list);
+  else if(m.t==='joined'){cur=m.code;$('rt').textContent=m.name;$('code').textContent=m.code;$('chat').innerHTML='';$('bans').innerHTML='';m.history.forEach(line);botsJoined(m,m.owner===me.name);show('room')}
+  else if(m.t==='left'){cur=null;botsStop();show('lobby')}
+  else if(m.t==='kicked'){cur=null;botsStop();show('lobby');$('lerr').textContent='You were removed from that room.'}
+  else if(m.t==='broster')botsRoster(m.names);
+  else if(m.t==='msg'){line(m);botOnMsg(m)}
+  else if(m.t==='del'){const e=$('m'+m.id);if(e)e.remove();botOnDel(m.id)}
+  else if(m.t==='users'){users(m.list);$('botflag').style.display=m.bots?'':'none'}
+  else if(m.t==='bans')bans(m.list);
+  else if(m.t==='info'||m.t==='err'){(cur?alert:t=>$('lerr').textContent=t)(m.msg)}
+  else if(m.t==='banned'){stop=true}
+}
+$('mk').onclick=()=>{const n=$('rn').value.trim();if(n){send({t:'create',name:n});$('rn').value=''}};
+$('jn').onclick=()=>{const c=$('rc').value.trim();if(c){$('lerr').textContent='';send({t:'join',code:c});$('rc').value=''}};
+$('lv').onclick=()=>{cur=null;send({t:'leave'})};
+$('bn').onclick=()=>send({t:'bans'});
+$('comp').onsubmit=e=>{e.preventDefault();const t=$('msg').value.trim();if(t){send({t:'msg',text:t});$('msg').value=''}};
+if(tok)connect();
+</script></body></html>
